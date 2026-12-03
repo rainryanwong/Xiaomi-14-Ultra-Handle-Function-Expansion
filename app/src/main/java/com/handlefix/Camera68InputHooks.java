@@ -19,16 +19,13 @@ import de.robv.android.xposed.XposedHelpers;
 import static com.handlefix.Camera68InputCapabilities.*;
 import static com.handlefix.ModeConfig.*;
 
-/** Advanced actions for the 1770 native grip dispatcher. */
+/** Advanced actions for the 1770 and 2230 native grip dispatchers. */
 public final class Camera68InputHooks {
-    private static final String OWNER = "r6.O0";
-    private static final String CAMERA_SETTINGS = "com.android.camera.data.data.x";
     private static final int WORKSPACE_CONTAINER = 7;
     private static final int WORKSPACE_FRAGMENT = 209;
     private static final int WORKSPACE_LIST = 210;
     private static final int CLOSE_FROM_KEY = 4;
     private static final String NATIVE_FILTER_WHEEL = "attr_filter";
-    private static final String CAM_STYLE_PAGE = "com.android.camera.features.mode.capture.T";
     private static final String CUSTOM_ACTION_HANDLED = "com.handlefix.camera68.handled";
     private static final String SCOPE = "com.handlefix.camera68.recordScope";
     private static final String APERTURE_SCOPE = "com.handlefix.camera68.apertureScope";
@@ -39,6 +36,14 @@ public final class Camera68InputHooks {
     private static final int APERTURE_TOP_ITEM = 3392;
 
     private Camera68InputHooks() {}
+
+    private static boolean is2230() {
+        return CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE);
+    }
+
+    private static String nativeName(String name1770, String name2230) {
+        return is2230() ? name2230 : name1770;
+    }
 
     public static void install(ClassLoader loader, long versionCode) {
         if (!CameraBuilds.isCamera68Port(versionCode)) return;
@@ -65,8 +70,8 @@ public final class Camera68InputHooks {
     }
 
     private static void installRecord(ClassLoader loader) {
-        Method release = method(loader, OWNER, "onKeyUp", boolean.class, int.class, KeyEvent.class);
-        Method readAction = method(loader, CAMERA_SETTINGS, "d", String.class);
+        Method release = method(loader, nativeName("r6.O0", "r6.U0"), "onKeyUp", boolean.class, int.class, KeyEvent.class);
+        Method readAction = method(loader, nativeName("com.android.camera.data.data.x", "com.android.camera.data.data.v"), "d", String.class);
         ThreadLocal<RecordScope> current = new ThreadLocal<>();
         XposedBridge.hookMethod(method(loader, "R6.z0", "a", Optional.class), new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
@@ -148,7 +153,7 @@ public final class Camera68InputHooks {
     }
 
     private static void installWheel(ClassLoader loader) {
-        Method wheel = method(loader, OWNER, "T0", void.class,
+        Method wheel = method(loader, nativeName("r6.O0", "r6.U0"), nativeName("T0", "X0"), void.class,
                 MotionEvent.class, boolean.class, String.class);
         ThreadLocal<Boolean> filterDirection = new ThreadLocal<>();
         ThreadLocal<ApertureScroll> apertureScroll = new ThreadLocal<>();
@@ -218,7 +223,7 @@ public final class Camera68InputHooks {
     }
 
     private static void installManualWheel(ClassLoader loader, ThreadLocal<ManualWheel> current) {
-        Class<?> ev = XposedHelpers.findClass("r2.F0", loader);
+        Class<?> ev = XposedHelpers.findClass(nativeName("r2.F0", "r2.E0"), loader);
         XposedBridge.hookMethod(method(loader, "Xh.b", "x", Object.class, Class.class), new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 ManualWheel scroll = current.get();
@@ -237,7 +242,7 @@ public final class Camera68InputHooks {
                                                        boolean forward) {
         Object panel = visibleAiManualPanel(loader);
         if (panel == null) return false;
-        Object component = ((List<?>) XposedHelpers.callMethod(panel, "zg")).stream()
+        Object component = ((List<?>) XposedHelpers.callMethod(panel, nativeName("zg", "Gg"))).stream()
                 .filter(type::isInstance).findFirst().orElse(null);
         if (component == null) return false;
         Object action = protocol(loader, "R6.a1");
@@ -250,13 +255,13 @@ public final class Camera68InputHooks {
         if (!(previous instanceof String) || !(next instanceof String)) return false;
         if (next.equals(previous)) return true;
         XposedHelpers.callMethod(component, "setComponentValue", AI_CAPTURE, next);
-        XposedHelpers.callMethod(panel, "Vh", component, previous, next, false, AI_CAPTURE, 0);
+        XposedHelpers.callMethod(panel, nativeName("Vh", "di"), component, previous, next, false, AI_CAPTURE, 0);
         return true;
     }
 
     private static Object visibleAiManualPanel(ClassLoader loader) {
         Object panel = protocol(loader, "R6.B0");
-        return panel != null && XposedHelpers.findClass("Q4.D", loader).isInstance(panel)
+        return panel != null && XposedHelpers.findClass(nativeName("Q4.D", "Q4.E"), loader).isInstance(panel)
                 && isVisiblePanel(panel) && XposedHelpers.getIntField(panel, "mCurrentMode") == AI_CAPTURE
                 && Boolean.TRUE.equals(XposedHelpers.callMethod(panel, "isEnableClick")) ? panel : null;
     }
@@ -297,7 +302,7 @@ public final class Camera68InputHooks {
                 || Boolean.TRUE.equals(XposedHelpers.callMethod(action, "isRecording"))
                 || XposedHelpers.callMethod(module, "getApertureManager") == null) return;
         Object popup = protocol(loader, "R6.s1");
-        if (popup != null && Integer.valueOf(176).equals(XposedHelpers.callMethod(popup, "lm"))) return;
+        if (popup != null && Integer.valueOf(176).equals(XposedHelpers.callMethod(popup, nativeName("lm", "um")))) return;
 
         Class<?> repository = XposedHelpers.findClass("g2.a", loader);
         Object running = XposedHelpers.callStaticMethod(repository, "j");
@@ -313,35 +318,35 @@ public final class Camera68InputHooks {
         String previous = String.valueOf(XposedHelpers.callMethod(aperture, "A", scroll.mode));
         if (!(next instanceof String) || next.equals(previous)) return;
         XposedHelpers.callMethod(aperture, "setComponentValue", scroll.mode, next);
-        XposedHelpers.callMethod(config, "co", APERTURE_CHANGE, next);
+        XposedHelpers.callMethod(config, nativeName("co", "no"), APERTURE_CHANGE, next);
         Object topBar = protocol(loader, "R6.o1");
-        if (topBar != null) XposedHelpers.callMethod(topBar, "X0", new int[] {APERTURE_TOP_ITEM});
+        if (topBar != null) XposedHelpers.callMethod(topBar, nativeName("X0", "b1"), new int[] {APERTURE_TOP_ITEM});
     }
 
     private static void stepAiAperture(ClassLoader loader, Object aperture, boolean forward) {
         Object panel = visibleAiManualPanel(loader);
-        if (panel == null || !((List<?>) XposedHelpers.callMethod(panel, "zg")).contains(aperture)) return;
+        if (panel == null || !((List<?>) XposedHelpers.callMethod(panel, nativeName("zg", "Gg"))).contains(aperture)) return;
         Object previous = XposedHelpers.callMethod(aperture, "getComponentValue", AI_CAPTURE);
         Object next = XposedHelpers.callMethod(aperture, "getComponentNextValue", AI_CAPTURE, forward);
         if (!(previous instanceof String) || !(next instanceof String) || next.equals(previous)
                 || !Boolean.TRUE.equals(XposedHelpers.callMethod(aperture, "checkValueValid", AI_CAPTURE, next))) return;
         // Compat mounts the running component in the AI panel and owns its touch submission.
-        XposedHelpers.callMethod(panel, "Vh", aperture, previous, next, false, AI_CAPTURE, 0);
+        XposedHelpers.callMethod(panel, nativeName("Vh", "di"), aperture, previous, next, false, AI_CAPTURE, 0);
         Object slider = protocol(loader, "R6.V0");
         if (slider != null && XposedHelpers.findClass("Q4.v", loader).isInstance(slider)
                 && isVisiblePanel(slider)
                 && XposedHelpers.getObjectField(slider, "j") == aperture) {
             int title = (Integer) XposedHelpers.callMethod(aperture, "getDisplayTitleString");
             boolean automatic = Boolean.TRUE.equals(XposedHelpers.callMethod(aperture, "b"));
-            XposedHelpers.callMethod(slider, "c9", title, next, automatic);
+            XposedHelpers.callMethod(slider, nativeName("c9", "j9"), title, next, automatic);
         }
     }
 
     private static boolean openProfessionalWhiteBalance(ClassLoader loader) {
         Object panel = protocol(loader, "R6.B0");
-        if (panel == null || !XposedHelpers.findClass("Q4.w0", loader).isInstance(panel)
+        if (panel == null || !XposedHelpers.findClass(nativeName("Q4.w0", "Q4.v0"), loader).isInstance(panel)
                 || !isVisiblePanel(panel)) return false;
-        return openWhiteBalance(loader, panel, (List<?>) XposedHelpers.callMethod(panel, "zg"));
+        return openWhiteBalance(loader, panel, (List<?>) XposedHelpers.callMethod(panel, nativeName("zg", "Gg")));
     }
 
     private static boolean openDirectorWhiteBalance(ClassLoader loader) {
@@ -352,20 +357,20 @@ public final class Camera68InputHooks {
 
     private static Object directorPanel(ClassLoader loader) {
         Object panel = protocol(loader, "R6.v");
-        if (!XposedHelpers.findClass("M9.k", loader).isInstance(panel) || !isVisiblePanel(panel)
+        if (!XposedHelpers.findClass(nativeName("M9.k", "M9.p"), loader).isInstance(panel) || !isVisiblePanel(panel)
                 || XposedHelpers.getIntField(panel, "mCurrentMode") != CINEMASTER
                 || !Boolean.TRUE.equals(XposedHelpers.callMethod(panel, "isEnableClick"))
                 || Boolean.TRUE.equals(XposedHelpers.callStaticMethod(
-                        XposedHelpers.findClass("V6.b", loader), "b"))) return null;
+                        XposedHelpers.findClass(nativeName("V6.b", "V6.c"), loader), "b"))) return null;
         return panel;
     }
 
     private static boolean openWhiteBalance(ClassLoader loader, Object panel, List<?> components) {
-        Class<?> whiteBalance = XposedHelpers.findClass("r2.k1", loader);
+        Class<?> whiteBalance = XposedHelpers.findClass(nativeName("r2.k1", "r2.i1"), loader);
         for (Object component : components) {
             if (!whiteBalance.isInstance(component)) continue;
             Object title = XposedHelpers.callMethod(component, "getDisplayTitleString");
-            XposedHelpers.callMethod(panel, "x1", title, component, false);
+            XposedHelpers.callMethod(panel, nativeName("x1", "C1"), title, component, false);
             return true;
         }
         return false;
@@ -383,8 +388,8 @@ public final class Camera68InputHooks {
 
     private static void installCamStyleWheel(ClassLoader loader) {
         Class<?> camera = XposedHelpers.findClass("com.android.camera.Camera", loader);
-        Class<?> filterPage = XposedHelpers.findClass("P9.i", loader);
-        Class<?> decoration = XposedHelpers.findClass("com.android.camera.fragment.N", loader);
+        Class<?> filterPage = XposedHelpers.findClass(nativeName("P9.i", "P9.l"), loader);
+        Class<?> decoration = XposedHelpers.findClass(nativeName("com.android.camera.fragment.N", "com.android.camera.fragment.M"), loader);
         Method dispatch = XposedHelpers.findMethodExact(Activity.class, "dispatchGenericMotionEvent",
                 MotionEvent.class);
         XposedBridge.hookMethod(dispatch, new XC_MethodHook(XC_MethodHook.PRIORITY_LOWEST) {
@@ -395,6 +400,10 @@ public final class Camera68InputHooks {
                 float delta = event.getAxisValue(MotionEvent.AXIS_SCROLL);
                 if (delta == 0f) delta = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
                 if (delta == 0f) return;
+                if (is2230() && stepDirectorFilter((Activity) param.thisObject, delta > 0f)) {
+                    param.setResult(true);
+                    return;
+                }
                 if (stepVisibleFrontFilter(loader, filterPage, decoration, delta > 0f)) {
                     param.setResult(true);
                     return;
@@ -402,7 +411,7 @@ public final class Camera68InputHooks {
                 if (!usesPhotoFilterWheel(getFunc(KEY_WHEEL, MODE_CAPTURE))) return;
                 // An open workspace can consume generic motion in its view before Camera.T0.
                 Object panel = visiblePhotoCamStyle(loader);
-                if (panel == null || XposedHelpers.getObjectField(panel, "A0") != null) return;
+                if (panel == null || XposedHelpers.getObjectField(panel, nativeName("A0", "y0")) != null) return;
                 param.setResult(true);
                 try {
                     stepPhotoCamStyle(panel, delta > 0f);
@@ -411,6 +420,27 @@ public final class Camera68InputHooks {
                 }
             }
         });
+    }
+
+    private static boolean stepDirectorFilter(Activity camera, boolean forward) {
+        // Stock 2230 master_filter_list. Its adapter holds the same fragment that handles taps.
+        View list = camera.findViewById(0x7f0b06fb);
+        if (list == null || !list.isShown() || !list.isEnabled()) return false;
+        Object adapter = XposedHelpers.callMethod(list, "getAdapter");
+        if (adapter == null || !"P9.q".equals(adapter.getClass().getName())) return false;
+        Object panel = XposedHelpers.getObjectField(adapter, "e");
+        if (panel == null || XposedHelpers.getIntField(panel, "mCurrentMode") != CINEMASTER
+                || !usesFilterWheel(CINEMASTER, getFunc(KEY_WHEEL, CINEMASTER))) return false;
+        int selected = XposedHelpers.getIntField(panel, "K");
+        int next = selected + (forward ? 1 : -1);
+        // The first and last adapter positions are spacers. Keep the dial in the panel at either end.
+        int count = (Integer) XposedHelpers.callMethod(adapter, "getItemCount");
+        if (next > 0 && next < count - 1) {
+            Object layout = XposedHelpers.callMethod(list, "getLayoutManager");
+            View card = (View) XposedHelpers.callMethod(layout, "findViewByPosition", next);
+            if (card != null) card.performClick();
+        }
+        return true;
     }
 
     private static boolean stepVisibleFrontFilter(ClassLoader loader, Class<?> filterPage,
@@ -428,13 +458,13 @@ public final class Camera68InputHooks {
     }
 
     private static void stepPhotoCamStyle(Object panel, boolean forward) {
-        Object recycler = XposedHelpers.getObjectField(panel, "x0");
-        Object adapter = XposedHelpers.getObjectField(panel, "Q");
+        Object recycler = XposedHelpers.getObjectField(panel, nativeName("x0", "v0"));
+        Object adapter = XposedHelpers.getObjectField(panel, nativeName("Q", "O"));
         if (!(recycler instanceof View) || !((View) recycler).isShown()
                 || !((View) recycler).isEnabled() || adapter == null) return;
         List<?> items = (List<?>) XposedHelpers.callMethod(panel, "getData");
         if (items == null || items.isEmpty()) return;
-        int selected = (Integer) XposedHelpers.callMethod(panel, "B0");
+        int selected = (Integer) XposedHelpers.callMethod(panel, nativeName("B0", "F0"));
         if (selected < 0 || selected >= items.size()) return;
         int direction = forward ? 1 : -1;
         for (int next = selected + direction; next >= 0 && next < items.size(); next += direction) {
@@ -444,16 +474,16 @@ public final class Camera68InputHooks {
             Object holder = XposedHelpers.callMethod(recycler, "findViewHolderForAdapterPosition", next);
             if (holder != null) {
                 XposedHelpers.callMethod(recycler, "stopScroll");
-                XposedHelpers.callMethod(panel, "ub", next, false);
+                XposedHelpers.callMethod(panel, nativeName("ub", "yb"), next, false);
             }
             return;
         }
     }
 
     private static void installPhotoFilterWheel(ClassLoader loader, ThreadLocal<Boolean> direction) {
-        Method dispatch = method(loader, "r6.B0", "accept", void.class, Object.class);
-        Class<?> filterPage = XposedHelpers.findClass("P9.i", loader);
-        Class<?> centerDecoration = XposedHelpers.findClass("com.android.camera.fragment.N", loader);
+        Method dispatch = method(loader, nativeName("r6.B0", "r6.F0"), "accept", void.class, Object.class);
+        Class<?> filterPage = XposedHelpers.findClass(nativeName("P9.i", "P9.l"), loader);
+        Class<?> centerDecoration = XposedHelpers.findClass(nativeName("com.android.camera.fragment.N", "com.android.camera.fragment.M"), loader);
         XposedBridge.hookMethod(dispatch, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 Boolean forward = direction.get();
@@ -486,12 +516,12 @@ public final class Camera68InputHooks {
 
     private static void stepFilterPage(Object page, Class<?> centerDecoration, boolean forward,
             boolean refreshSelection) {
-        Object recycler = XposedHelpers.getObjectField(page, "M");
-        Object items = XposedHelpers.getObjectField(page, "R");
+        Object recycler = XposedHelpers.getObjectField(page, nativeName("M", "K"));
+        Object items = XposedHelpers.getObjectField(page, nativeName("R", "P"));
         if (!(recycler instanceof View) || !((View) recycler).isShown()
                 || !((View) recycler).isEnabled() || !(items instanceof List<?>)) return;
         int count = ((List<?>) items).size();
-        int selected = (Integer) XposedHelpers.callMethod(page, "B0");
+        int selected = (Integer) XposedHelpers.callMethod(page, nativeName("B0", "F0"));
         if (selected < 0 || selected >= count) return;
         int target = Math.max(0, Math.min(count - 1, selected + (forward ? 1 : -1)));
         if (target == selected) return;
@@ -505,8 +535,8 @@ public final class Camera68InputHooks {
         XposedHelpers.callMethod(recycler, "setOnclickStatus", true);
         try {
             XposedHelpers.callMethod(recycler, "stopScroll");
-            XposedHelpers.callMethod(page, "ub", target, true);
-            if (!Integer.valueOf(target).equals(XposedHelpers.callMethod(page, "B0"))) return;
+            XposedHelpers.callMethod(page, nativeName("ub", "yb"), target, true);
+            if (!Integer.valueOf(target).equals(XposedHelpers.callMethod(page, nativeName("B0", "F0")))) return;
             if (refreshSelection) {
                 // The front list can keep recycled holders after the native index commits.
                 Object adapter = XposedHelpers.callMethod(recycler, "getAdapter");
@@ -529,7 +559,7 @@ public final class Camera68InputHooks {
     }
 
     private static void installZoom(ClassLoader loader) {
-        Method rocker = method(loader, OWNER, "M", void.class, int.class, KeyEvent.class);
+        Method rocker = method(loader, nativeName("r6.O0", "r6.U0"), nativeName("M", "Q"), void.class, int.class, KeyEvent.class);
         Method read = method(loader, "Xh.a", "m", String.class, String.class, String.class);
         int defaultZoom = resource(loader, "camera_handle_customize_zoom_value_default");
         int continuousZoom = resource(loader, "camera_handle_customize_zoom_value_common");
@@ -574,7 +604,7 @@ public final class Camera68InputHooks {
     private static void installShutter(ClassLoader loader) {
         Method shutter = method(loader, "com.android.camera.module.Camera2Module",
                 "performMiHandlePressed", void.class, int.class, KeyEvent.class);
-        Method read = method(loader, CAMERA_SETTINGS, "f", String.class, boolean.class);
+        Method read = method(loader, nativeName("com.android.camera.data.data.x", "com.android.camera.data.data.v"), "f", String.class, boolean.class);
         int single = resource(loader, "camera_handle_customize_snap_value_single");
         int burst = resource(loader, "camera_handle_customize_snap_value_burst");
         ThreadLocal<String> value = new ThreadLocal<>();
@@ -652,7 +682,7 @@ public final class Camera68InputHooks {
 
     private static boolean cycleAiPictureRatio(ClassLoader loader, int mode) {
         Object config = protocol(loader, "R6.D");
-        if (config == null || !Boolean.TRUE.equals(XposedHelpers.callMethod(config, "kc"))) {
+        if (config == null || !Boolean.TRUE.equals(XposedHelpers.callMethod(config, nativeName("kc", "pc")))) {
             return false;
         }
         Object repository = XposedHelpers.callStaticMethod(
@@ -664,8 +694,10 @@ public final class Camera68InputHooks {
         if (next == null || next.equals(current)) return false;
         // AI can omit the ratio card while its native ratio component still has a next value.
         @SuppressWarnings("unchecked")
-        Consumer<Object> apply = (Consumer<Object>) XposedHelpers.newInstance(
-                XposedHelpers.findClass("r6.s0", loader), mode);
+        Consumer<Object> apply = (Consumer<Object>) (is2230()
+                ? XposedHelpers.newInstance(XposedHelpers.findClass(
+                        "com.android.camera.features.mode.capture.y0", loader), mode, 1)
+                : XposedHelpers.newInstance(XposedHelpers.findClass("r6.s0", loader), mode));
         apply.accept(ratios);
         return true;
     }
@@ -680,13 +712,13 @@ public final class Camera68InputHooks {
 
     private static Object visibleBeautyPanel(ClassLoader loader) {
         Object panel = protocol(loader, "R6.j");
-        return panel != null && "com.android.camera.fragment.Y".equals(panel.getClass().getName())
+        return panel != null && nativeName("com.android.camera.fragment.Y", "com.android.camera.fragment.W").equals(panel.getClass().getName())
                 && isVisiblePanel(panel) ? panel : null;
     }
 
     private static Object visiblePhotoCamStyle(ClassLoader loader) {
         Object panel = protocol(loader, "R6.t1");
-        return XposedHelpers.findClass(CAM_STYLE_PAGE, loader).isInstance(panel)
+        return XposedHelpers.findClass(nativeName("com.android.camera.features.mode.capture.T", "com.android.camera.features.mode.capture.O"), loader).isInstance(panel)
                 && XposedHelpers.getIntField(panel, "mCurrentMode") == MODE_CAPTURE
                 && isVisiblePanel(panel) ? panel : null;
     }
@@ -706,7 +738,7 @@ public final class Camera68InputHooks {
     private static Object shineComponent(ClassLoader loader) {
         Class<?> repository = XposedHelpers.findClass("g2.a", loader);
         Object running = XposedHelpers.callStaticMethod(repository, "j");
-        return XposedHelpers.callMethod(running, "x", XposedHelpers.findClass("v2.m0", loader));
+        return XposedHelpers.callMethod(running, "x", XposedHelpers.findClass(nativeName("v2.m0", "v2.o0"), loader));
     }
 
     private static boolean toggleFilter(ClassLoader loader, int mode) {
@@ -722,15 +754,15 @@ public final class Camera68InputHooks {
             return true;
         }
         Object config = protocol(loader, "R6.D");
-        if (config == null || !Boolean.TRUE.equals(XposedHelpers.callMethod(config, "kc"))) {
+        if (config == null || !Boolean.TRUE.equals(XposedHelpers.callMethod(config, nativeName("kc", "pc")))) {
             return false;
         }
         Object shine = shineComponent(loader);
         if (shine == null) return false;
         if (mode == MODE_CAPTURE && !isFrontCamera(loader)
-                && Boolean.TRUE.equals(XposedHelpers.callMethod(shine, "f0"))
+                && Boolean.TRUE.equals(XposedHelpers.callMethod(shine, nativeName("f0", "h0")))
                 && Boolean.TRUE.equals(XposedHelpers.callStaticMethod(
-                        XposedHelpers.findClass("com.android.camera.data.data.F", loader), "R0"))) {
+                        XposedHelpers.findClass(nativeName("com.android.camera.data.data.F", "com.android.camera.data.data.D"), loader), "R0"))) {
             return togglePhotoCamStyle(loader);
         }
         List<?> nativePages = (List<?>) XposedHelpers.callMethod(shine, "L");
@@ -742,7 +774,7 @@ public final class Camera68InputHooks {
         List<?> pages;
         try {
             // X9.d0 dispatches this default method on the interface.
-            Method filterPages = XposedHelpers.findClass("r9.p", loader)
+            Method filterPages = XposedHelpers.findClass(nativeName("r9.p", "r9.r"), loader)
                     .getMethod("s", List.class, boolean.class);
             pages = (List<?>) filterPages.invoke(theme, nativePages, false);
         } catch (ReflectiveOperationException | LinkageError failure) {
@@ -753,7 +785,7 @@ public final class Camera68InputHooks {
         for (Object entry : pages) {
             Object page = XposedHelpers.getObjectField(entry, "r");
             if (!filterPage(page)) continue;
-            XposedHelpers.callMethod(config, "Pa",
+            XposedHelpers.callMethod(config, nativeName("Pa", "Ta"),
                     new Class<?>[] {int.class, List.class, String.class},
                     XposedHelpers.getIntField(shine, "j"), pages, page);
             return true;
@@ -769,21 +801,21 @@ public final class Camera68InputHooks {
                         XposedHelpers.findClass("K2.b", loader), "a0"));
         // The stock Photo bottom button dispatches to this same CamStyle toggle.
         XposedHelpers.callStaticMethod(XposedHelpers.findClass(
-                "com.android.camera.features.mode.capture.p", loader), "f", MODE_CAPTURE, frontOrFlipped);
+                nativeName("com.android.camera.features.mode.capture.p", "com.android.camera.features.mode.capture.r"), loader), "f", MODE_CAPTURE, frontOrFlipped);
         return true;
     }
 
     private static boolean toggleEquipStreetFilter(ClassLoader loader) {
         Object street = protocol(loader, "R6.K");
-        if (street == null || !XposedHelpers.findClass("q4.u", loader).isInstance(street)
+        if (street == null || !XposedHelpers.findClass(nativeName("q4.u", "q4.t"), loader).isInstance(street)
                 || !Boolean.TRUE.equals(XposedHelpers.callMethod(street, "isEnableClick"))) return false;
-        Object button = XposedHelpers.getObjectField(street, "S");
+        Object button = XposedHelpers.getObjectField(street, nativeName("S", "Q"));
         if (!(button instanceof View) || !((View) button).isAttachedToWindow()) return false;
         Object ui = protocol(loader, "R6.j0");
         if (ui == null) return false;
         if (!Boolean.TRUE.equals(XposedHelpers.callMethod(ui, "e", 7, 251))) {
             Object shine = shineComponent(loader);
-            if (shine == null || ((List<?>) XposedHelpers.callMethod(shine, "S")).isEmpty()) return false;
+            if (shine == null || ((List<?>) XposedHelpers.callMethod(shine, nativeName("S", "U"))).isEmpty()) return false;
         }
         // The legendary layout also forwards its visible filter button to the attached native one.
         return ((View) button).performClick();
@@ -812,7 +844,7 @@ public final class Camera68InputHooks {
         // Same consumer as T0's attr_workspace case, without manufacturing a MotionEvent.
         @SuppressWarnings("unchecked")
         Consumer<Object> openWorkspace = (Consumer<Object>) XposedHelpers.newInstance(
-                XposedHelpers.findClass("r6.F0", loader), workspace, false, mode);
+                XposedHelpers.findClass(nativeName("r6.F0", "r6.K0"), loader), workspace, false, mode);
         openWorkspace.accept(ui);
         return true;
     }
@@ -833,7 +865,7 @@ public final class Camera68InputHooks {
     }
 
     private static Object currentModule(Object owner) {
-        return ((Optional<?>) XposedHelpers.callMethod(owner, "o0")).orElse(null);
+        return ((Optional<?>) XposedHelpers.callMethod(owner, nativeName("o0", "s0"))).orElse(null);
     }
 
     private static int currentMode(Object owner) {

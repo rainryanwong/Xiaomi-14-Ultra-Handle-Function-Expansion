@@ -73,10 +73,11 @@ public final class FocusPolicyHooks {
 
     /** 6.8 相机模块已提供原生半按修复。只在用户选择中心/禁用时接管对应事件。 */
     private static void hookCamera68Focus(ClassLoader loader) {
+        boolean stock2230 = CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE);
         Class<?> camera = XposedHelpers.findClass("com.android.camera.Camera", loader);
-        Class<?> module = XposedHelpers.findClass("com.android.camera.module.u", loader);
-        Class<?> manager = XposedHelpers.findClass("k6.k", loader);
-        Class<?> focus = XposedHelpers.findClass("v6.q", loader);
+        Class<?> module = XposedHelpers.findClass(stock2230 ? "com.android.camera.module.v" : "com.android.camera.module.u", loader);
+        Class<?> manager = XposedHelpers.findClass(stock2230 ? "k6.l" : "k6.k", loader);
+        Class<?> focus = XposedHelpers.findClass(stock2230 ? "v6.p" : "v6.q", loader);
         Method keyDown = XposedHelpers.findMethodExact(camera, "onKeyDown", int.class, KeyEvent.class);
         Method keyUp = XposedHelpers.findMethodExact(camera, "onKeyUp", int.class, KeyEvent.class);
         Method lock = XposedHelpers.findMethodExact(module, "handleLockFocus");

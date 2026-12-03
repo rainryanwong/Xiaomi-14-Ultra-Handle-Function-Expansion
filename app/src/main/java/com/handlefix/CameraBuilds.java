@@ -17,8 +17,14 @@ public final class CameraBuilds {
     /** 6.8.001770.0 used by the Aurora camera port. */
     public static final long CAMERA_68_1770_VERSION_CODE = 680017700L;
 
+    public static final long CAMERA_68_2230_VERSION_CODE = 680022300L;
+
+    public static boolean isCamera68_2230(long versionCode) {
+        return versionCode == CAMERA_68_2230_VERSION_CODE;
+    }
+
     public static boolean isCamera68Port(long versionCode) {
-        return versionCode == CAMERA_68_1770_VERSION_CODE;
+        return versionCode == CAMERA_68_1770_VERSION_CODE || isCamera68_2230(versionCode);
     }
 
     /** Phoenix-0.3.0（6.6.000510.0 基线）实机 APK 的 versionCode。 */

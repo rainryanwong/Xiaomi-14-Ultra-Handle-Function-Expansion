@@ -213,10 +213,12 @@ public final class QuickVideoLaunchHooks {
     }
 
     private static void installCamera68(ClassLoader loader) {
+        boolean stock2230 = CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE);
+        final int delayedShutterCase = stock2230 ? 5 : 7;
         try {
             Class<?> video = XposedHelpers.findClass("com.android.camera.module.VideoModule", loader);
-            Class<?> module = XposedHelpers.findClass("com.android.camera.module.u", loader);
-            Class<?> quickTask = XposedHelpers.findClass("E1.G", loader);
+            Class<?> module = XposedHelpers.findClass(stock2230 ? "com.android.camera.module.v" : "com.android.camera.module.u", loader);
+            Class<?> quickTask = XposedHelpers.findClass(stock2230 ? "E1.W3" : "E1.G", loader);
             Method gate = video.getDeclaredMethod("directRecordingWhenModeChanged");
             Method session = video.getDeclaredMethod("onPreviewSessionSuccess", CameraCaptureSession.class);
             Method focus = video.getDeclaredMethod("onWindowFocusChanged", boolean.class);
@@ -240,15 +242,19 @@ public final class QuickVideoLaunchHooks {
             gate.setAccessible(true);
             quickVideo.setAccessible(true);
             startingFocusRecording.setAccessible(true);
+            if (stock2230) {
+                installNativeGripPreviewWait(video, loader, quickVideo, session, inactive, shutter,
+                        getActivity, alive, recording);
+            }
             Map<Object, Camera68RecordTask> ready = new WeakHashMap<>();
             ThreadLocal<Camera68RecordTask> scheduling = new ThreadLocal<>();
 
             XposedBridge.hookMethod(taskConstructor, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     Camera68RecordTask task = scheduling.get();
-                    // In stock 1770 this constructor's case 7 invokes the delayed video shutter.
+                    // The shared Runnable also handles unrelated camera tasks; match the shutter case.
                     if (!param.hasThrowable() && task != null && task.module.get() == param.args[0]
-                            && Integer.valueOf(7).equals(param.args[1])) {
+                            && Integer.valueOf(delayedShutterCase).equals(param.args[1])) {
                         XposedHelpers.setAdditionalInstanceField(param.thisObject, GRIP_RECORD_TASK, task);
                     }
                 }
@@ -386,6 +392,72 @@ public final class QuickVideoLaunchHooks {
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("Camera 6.8 quick-video descriptors", error);
         }
+    }
+
+    /** 2230's native photo-to-video transition can deliver its delayed shutter before controls open. */
+    private static void installNativeGripPreviewWait(Class<?> video, ClassLoader loader,
+            Field quickVideo, Method session, Method inactive, Method shutter, Method getActivity,
+            Method alive, Method recording) throws ReflectiveOperationException {
+        Method setParameter = video.getDeclaredMethod("setParameter",
+                XposedHelpers.findClass("l6.a", loader));
+        final int gripQuickVideoTrigger = 170; // argument of the native delayed quick-video click
+        // Present only between a native grip request and its first ready preview. The boolean
+        // records whether the camera's own scheduled click arrived during that interval.
+        Map<Object, Boolean> waiting = new WeakHashMap<>();
+        XposedBridge.hookMethod(setParameter, new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) throws IllegalAccessException {
+                if (!param.hasThrowable() && quickVideo.getBoolean(param.thisObject)
+                        && ModeConfig.isCamera68Mapping()) {
+                    synchronized (waiting) { waiting.put(param.thisObject, false); }
+                }
+            }
+        });
+        XposedBridge.hookMethod(shutter, new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                synchronized (waiting) {
+                    if (!waiting.containsKey(param.thisObject)) return;
+                    if ((Integer) param.args[0] != gripQuickVideoTrigger) {
+                        waiting.remove(param.thisObject);
+                        return;
+                    }
+                    waiting.put(param.thisObject, true);
+                }
+                param.setResult(true);
+            }
+        });
+        XC_MethodHook cancel = new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                synchronized (waiting) { waiting.remove(param.thisObject); }
+            }
+        };
+        XposedBridge.hookMethod(inactive, cancel);
+        XposedBridge.hookMethod(session, new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) throws ReflectiveOperationException {
+                if (param.hasThrowable() || param.args[0] == null) return;
+                Object module = param.thisObject;
+                synchronized (waiting) {
+                    if (!Boolean.TRUE.equals(waiting.get(module))) {
+                        waiting.remove(module);
+                        return;
+                    }
+                }
+                Activity owner = (Activity) getActivity.invoke(module);
+                if (owner == null) return;
+                owner.runOnUiThread(() -> {
+                    synchronized (waiting) {
+                        if (!Boolean.TRUE.equals(waiting.remove(module))) return;
+                    }
+                    try {
+                        if (owner.hasWindowFocus() && Boolean.TRUE.equals(alive.invoke(module))
+                                && !Boolean.TRUE.equals(recording.invoke(module))) {
+                            shutter.invoke(module, gripQuickVideoTrigger);
+                        }
+                    } catch (ReflectiveOperationException error) {
+                        HandleFixModule.log("camera2230: ready grip recording click failed", error);
+                    }
+                });
+            }
+        });
     }
 
     private static void markPreviewReady(Object videoModule) {

@@ -97,13 +97,14 @@ public final class Camera68QuickLaunchHooks {
 
     @android.annotation.TargetApi(35)
     private static void install(ClassLoader loader) {
+        boolean stock2230 = CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE);
         ArrayList<XC_MethodHook.Unhook> hooks = new ArrayList<>();
         try {
             Class<?> baseActivity = XposedHelpers.findClass("com.android.camera.a", loader);
             Class<?> camera = XposedHelpers.findClass(CAMERA_CLASS, loader);
-            Class<?> manager = XposedHelpers.findClass("Lr.n", loader);
-            Class<?> managerResult = XposedHelpers.findClass("Lr.n$b", loader);
-            Class<?> parser = XposedHelpers.findClass("u2.Z", loader);
+            Class<?> manager = XposedHelpers.findClass(stock2230 ? "Lr.o" : "Lr.n", loader);
+            Class<?> managerResult = XposedHelpers.findClass(stock2230 ? "Lr.o$b" : "Lr.n$b", loader);
+            Class<?> parser = XposedHelpers.findClass(stock2230 ? "u2.U" : "u2.Z", loader);
             Class<?> pair = XposedHelpers.findClass("g0.b", loader);
             Class<?> moduleEntry = XposedHelpers.findClass("com.android.camera.module.entry.a", loader);
             Class<?> catalog = XposedHelpers.findClass("t3.a", loader);
@@ -260,6 +261,14 @@ public final class Camera68QuickLaunchHooks {
             intent.removeExtra(ModeConfig.EXTRA_HANDLEFIX_START_RECORDING);
             synchronized (RECORD_REQUESTS) {
                 RECORD_REQUESTS.put(intent, new RecordRequest());
+            }
+            if (CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE)) {
+                // On 2230, VIDEO_CAMERA alone can restore the last still-photo mode.
+                // Route this verified grip request through the native explicit-mode parser.
+                intent.putExtra(CAMERA_MODE, "VIDEO");
+                synchronized (MODE_REQUESTS) {
+                    MODE_REQUESTS.put(intent, new Route(162, 0, activity));
+                }
             }
             return;
         }

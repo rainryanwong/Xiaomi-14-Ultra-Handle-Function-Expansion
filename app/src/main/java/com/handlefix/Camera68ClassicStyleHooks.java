@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 
 import de.robv.android.xposed.XposedHelpers;
 
-/** Shares CameraCompat's 1770 Leica Classic chooser inside the camera process. */
+/** Shares CameraCompat's 6.8 Leica Classic chooser inside the camera process. */
 public final class Camera68ClassicStyleHooks {
     private static final String BRIDGE = "com.aurora.camera.compat.handlefix.classic.v1";
     private static final int[] LEGACY_MODES = {ModeConfig.MODE_CAPTURE};
@@ -86,7 +86,7 @@ public final class Camera68ClassicStyleHooks {
         }
 
         List<String> candidates = ClassicStyleController.configuredCandidates(
-                CameraBuilds.CAMERA_68_1770_VERSION_CODE, (String[]) service.get("ids"));
+                HandleFixModule.CAMERA_VERSION_CODE, (String[]) service.get("ids"));
         Function<List<String>, String> cycle =
                 (Function<List<String>, String>) service.get("cycle");
         String label;

@@ -16,7 +16,7 @@ import de.robv.android.xposed.XposedHelpers;
  * ClassicStyleStore。双风格拍摄使用经典/生动状态，6.8 的录像键使用原生风格列表。</p>
  */
 public final class LeicaStateAdapter {
-    public enum State { CLASSIC, VIBRANT, UNKNOWN }
+    public enum State { CLASSIC, VIBRANT, NATURAL, UNKNOWN }
 
     private static volatile String sLastUnknown;
 
@@ -27,13 +27,22 @@ public final class LeicaStateAdapter {
         try {
             Object component = component(classLoader);
             if (component == null) {
+                if (CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE)) {
+                    HandleFixModule.log("leica-state: CV component unavailable mode=" + mode);
+                }
                 return State.UNKNOWN;
             }
             Object rawValue = XposedHelpers.callMethod(component, "getComponentValue", mode);
             String raw = rawValue instanceof String ? (String) rawValue : null;
             if (CameraBuilds.isCamera68Port(HandleFixModule.CAMERA_VERSION_CODE)) {
                 // 6.8 的 2 是原色，不能用其他标签字段把它判成经典或生动。
-                return camera68State(raw);
+                State state = camera68State(raw);
+                if (state == State.UNKNOWN
+                        && CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE)) {
+                    HandleFixModule.log("leica-state: dual capture unavailable mode=" + mode
+                            + " native CV value=" + raw);
+                }
+                return state;
             }
             State byLabel = stateFromItemLabel(component, raw);
             if (byLabel != State.UNKNOWN) {
@@ -46,7 +55,10 @@ public final class LeicaStateAdapter {
             if ("1".equals(raw)) return State.CLASSIC;
             logUnknown(raw);
             return State.UNKNOWN;
-        } catch (Throwable ignored) {
+        } catch (Throwable error) {
+            if (CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE)) {
+                HandleFixModule.log("leica-state: cannot read native CV mode=" + mode, error);
+            }
             return State.UNKNOWN;
         }
     }
@@ -90,13 +102,16 @@ public final class LeicaStateAdapter {
     private static State camera68State(String raw) {
         if ("0".equals(raw)) return State.VIBRANT;
         if ("1".equals(raw)) return State.CLASSIC;
+        if ("2".equals(raw) && CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE)) {
+            return State.NATURAL;
+        }
         return State.UNKNOWN;
     }
 
     /** Dual-style capture switches only between its two capture states. */
     static boolean toggleCamera68CvType(ClassLoader loader, int mode) {
         State current = read(loader, mode);
-        if (current == State.UNKNOWN) return false;
+        if (current != State.CLASSIC && current != State.VIBRANT) return false;
         return applyCamera68CvType(loader, mode, current == State.CLASSIC ? "0" : "1");
     }
 
@@ -104,8 +119,9 @@ public final class LeicaStateAdapter {
         try {
             Object component = editableCamera68Component(loader, mode);
             if (component == null) return;
-            // r2.m.m follows the native list for the active mode and lens.
-            String next = (String) XposedHelpers.callMethod(component, "m", mode);
+            // Cycle through the native list for the active mode and lens.
+            boolean camera2230 = CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE);
+            String next = (String) XposedHelpers.callMethod(component, camera2230 ? "k" : "m", mode);
             if (next == null || next.equals(XposedHelpers.callMethod(
                     component, "getComponentValue", mode))) return;
             if (!commitCamera68CvType(loader, mode, component, next)) return;
@@ -113,7 +129,7 @@ public final class LeicaStateAdapter {
             Class<?> topBarProtocol = XposedHelpers.findClass("R6.o1", loader);
             Optional<?> topBar = (Optional<?>) XposedHelpers.callStaticMethod(topBarProtocol, "a");
             if (topBar.isPresent()) {
-                XposedHelpers.callMethod(topBar.get(), "X0", new int[] {190});
+                XposedHelpers.callMethod(topBar.get(), camera2230 ? "b1" : "X0", new int[] {190});
             }
         } catch (RuntimeException | LinkageError error) {
             HandleFixModule.log("leica-state: 6.8 native CV cycle failed", error);
@@ -121,8 +137,8 @@ public final class LeicaStateAdapter {
     }
 
     /**
-     * 复用 1770 的摄影风格提交协议。r6.W.qd 负责写 r2.m、处理 CamStyle 并通知当前模块。
-     * 双风格事务只接收现有列表中可选的经典/生动，保留原色和相机的互斥选择。
+     * 通过目标相机自己的协议写摄影风格并刷新当前模块。只提交列表中允许的风格，
+     * 2230 的双风格事务还用同一入口恢复长按前的原色。
      */
     static boolean applyCamera68CvType(ClassLoader loader, int mode, String target) {
         if (camera68State(target) == State.UNKNOWN) return false;
@@ -179,8 +195,9 @@ public final class LeicaStateAdapter {
         Optional<?> protocol = (Optional<?>) XposedHelpers.callStaticMethod(protocolType, "a");
         if (!protocol.isPresent()) return false;
         Object owner = protocol.get();
-        if (!Integer.valueOf(mode).equals(XposedHelpers.callMethod(owner, "Jc"))) return false;
-        XposedHelpers.callMethod(owner, "qd", target);
+        boolean camera2230 = CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE);
+        if (!Integer.valueOf(mode).equals(XposedHelpers.callMethod(owner, camera2230 ? "Pc" : "Jc"))) return false;
+        XposedHelpers.callMethod(owner, camera2230 ? "wd" : "qd", target);
         return target.equals(XposedHelpers.callMethod(component, "getComponentValue", mode));
     }
 

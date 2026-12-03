@@ -774,7 +774,7 @@ private fun MainScreen(resumeTick: Int) {
             LeftDialog(
                 show = true,
                 title = "适配版本",
-                text = "Prometheus Cam适配版本：模块版 V5.1（内嵌 V5.0 相机）；NRV-1.3.2；NRV-1.5.0；NRV-1.6.1；Phoenix-0.3.0 及同一版本组（基于 HyperOS 4.0 6.6.000510.0）\n\n官方相机版本（HyperOS 3.0）：6.4.000370.0；6.4.000530.0\nHyperOS 4.0：6.6.000510.0\n\n6.8相机移植（小米18Pro系列相机，HyperOS 4.0）：6.8.001770.0",
+                text = "Prometheus Cam适配版本：模块版 V5.1（内嵌 V5.0 相机）；NRV-1.3.2；NRV-1.5.0；NRV-1.6.1；Phoenix-0.3.0 及同一版本组（基于 HyperOS 4.0 6.6.000510.0）\n\n官方相机版本（HyperOS 3.0）：6.4.000370.0；6.4.000530.0\nHyperOS 4.0：6.6.000510.0\n\n6.8相机移植（小米18Pro系列相机，HyperOS 4.0）：6.8.001770.0、6.8.002230.0",
                 onDismissRequest = { showVersionDialog = false },
             ) {
                 DialogButtons(confirm = "确定", onConfirm = { showVersionDialog = false })

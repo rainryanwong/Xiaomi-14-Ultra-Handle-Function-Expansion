@@ -40,7 +40,6 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
 public class SystemHandleFix implements IXposedHookLoadPackage {
 
     private static final int KEY_RECORD = 313; // 0x139
-    private static final int HANDLE_VENDOR = 0x2717;
     private static final int ACTION_PASS_TO_USER = 0x1;
     /** 正式配置不写逐按键/拨轮日志；保留安装结果与异常供故障定位。 */
     private static final boolean VERBOSE_INPUT_LOG = false;
@@ -126,7 +125,7 @@ public class SystemHandleFix implements IXposedHookLoadPackage {
                                 param.setResult(Integer.valueOf(0));
                                 return;
                             }
-                            if (ev.getKeyCode() == KEY_RECORD && isHandleDevice(ev.getDeviceId())) {
+                            if (ev.getKeyCode() == KEY_RECORD && GripInputGuard.isGripEvent(ev)) {
                                 int r = ((Integer) param.getResult()).intValue();
                                 if ((r & ACTION_PASS_TO_USER) == 0) {
                                     param.setResult(Integer.valueOf(r | ACTION_PASS_TO_USER));
@@ -142,28 +141,43 @@ public class SystemHandleFix implements IXposedHookLoadPackage {
                 });
 
         // ---- interceptKeyBeforeDispatching: never consume handle 313 ----
-        XposedHelpers.findAndHookMethod("com.android.server.policy.PhoneWindowManager", cl,
-                "interceptKeyBeforeDispatching", IBinder.class, KeyEvent.class, int.class,
-                new XC_MethodHook() {
+        Class<?> policy = XposedHelpers.findClass("com.android.server.policy.PhoneWindowManager", cl);
+        Method dispatch = XposedHelpers.findMethodExactIfExists(policy, "interceptKeyBeforeDispatching",
+                IBinder.class, KeyEvent.class, int.class);
+        final boolean booleanDispatch = dispatch == null;
+        if (booleanDispatch) {
+            // OS4 delegates through KeyGestureController. The MIUI override can return
+            // before invoking PhoneWindowManager; its boolean result means "consumed".
+            Class<?> miui = XposedHelpers.findClassIfExists("com.android.server.policy.BaseMiuiPhoneWindowManager", cl);
+            dispatch = miui == null ? null : XposedHelpers.findMethodExactIfExists(miui,
+                    "interceptKeyBeforeDispatching", IBinder.class, KeyEvent.class);
+            if (dispatch == null) dispatch = XposedHelpers.findMethodExact(policy,
+                    "interceptKeyBeforeDispatching", IBinder.class, KeyEvent.class);
+        }
+        if (dispatch.getReturnType() != (booleanDispatch ? boolean.class : long.class)) {
+            throw new IllegalStateException("Unexpected input policy signature: " + dispatch);
+        }
+        XposedBridge.hookMethod(dispatch, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                         try {
                             KeyEvent ev = (KeyEvent) param.args[1];
-                            if (ev.getKeyCode() == KEY_RECORD && isHandleDevice(ev.getDeviceId())) {
+                            if (ev.getKeyCode() == KEY_RECORD && GripInputGuard.isGripEvent(ev)) {
                                 // 相机在前台或 C2 开关关闭时，onDispatch() 返回 null，
                                 // 继续把 313 原样交给当前窗口；只有“非相机前台 + 深长按
                                 // 达阈值 + 原生快捷录像 Intent 已成功启动”才返回 -1 消费 UP。
                                 // 这样不会覆盖相机内部按模式配置的短按/短长按/深长按。
                                 Long decision = GlobalRecordVideoHook.onDispatch(
                                         param.thisObject, ev);
-                                param.setResult(decision != null
-                                        ? decision : Long.valueOf(0L));
+                                if (booleanDispatch) param.setResult(decision != null);
+                                else param.setResult(decision != null ? decision : Long.valueOf(0L));
                             }
                         } catch (Throwable t) {
                             log("interceptKeyBeforeDispatching hook error: " + t);
                         }
                     }
                 });
+        log("record key dispatch: " + dispatch);
 
         hookWheelWakeMotion(cl);
     }
@@ -251,29 +265,6 @@ public class SystemHandleFix implements IXposedHookLoadPackage {
             return value instanceof Context ? (Context) value : null;
         } catch (Throwable ignored) {
             return null;
-        }
-    }
-
-    /** Returns true when deviceId belongs to the Xiaomi photography handle. */
-    private static boolean isHandleDevice(int deviceId) {
-        try {
-            Class<?> imCls = Class.forName("android.hardware.input.InputManager");
-            Object im = imCls.getMethod("getInstance").invoke(null);
-            if (im == null) {
-                return false;
-            }
-            Object dev = imCls.getMethod("getInputDevice", int.class).invoke(im, deviceId);
-            if (dev == null) {
-                return false;
-            }
-            int vendor = ((Integer) dev.getClass().getMethod("getVendorId").invoke(dev)).intValue();
-            if (vendor != HANDLE_VENDOR) {
-                return false;
-            }
-            int product = ((Integer) dev.getClass().getMethod("getProductId").invoke(dev)).intValue();
-            return product == 0x5083 || product == 0x50b2 || product == 0x50b7;
-        } catch (Throwable t) {
-            return false;
         }
     }
 

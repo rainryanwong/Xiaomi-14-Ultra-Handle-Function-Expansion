@@ -37,7 +37,6 @@ import de.robv.android.xposed.XposedHelpers;
  * 状态机。因此这里不模拟屏幕点击，也不向相机进程补发伪造快门。</p>
  */
 final class GlobalRecordVideoHook {
-    private static final int KEY_RECORD = 313;
     private static final String CAMERA_PACKAGE = "com.android.camera";
     private static final ConcurrentHashMap<Integer, Long> DOWN_TIMES =
             new ConcurrentHashMap<Integer, Long>();
@@ -53,10 +52,7 @@ final class GlobalRecordVideoHook {
 
     /** 返回 null 表示不改变分发；返回 -1 表示已成功启动相机并消费本次按键。 */
     static Long onDispatch(Object phoneWindowManager, KeyEvent event) {
-        if (event == null || event.getKeyCode() != KEY_RECORD
-                || !isHandleDevice(event.getDeviceId())) {
-            return null;
-        }
+        // SystemHandleFix calls this only for a verified grip record-key event.
         int deviceId = event.getDeviceId();
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             // 重复 ACTION_DOWN（repeatCount>0）不是新的按下。若每次 repeat 都覆盖
@@ -221,19 +217,4 @@ final class GlobalRecordVideoHook {
         }
     }
 
-    private static boolean isHandleDevice(int deviceId) {
-        try {
-            Class<?> imCls = Class.forName("android.hardware.input.InputManager");
-            Object im = imCls.getMethod("getInstance").invoke(null);
-            Object dev = im == null ? null : imCls.getMethod("getInputDevice", int.class)
-                    .invoke(im, deviceId);
-            if (dev == null) return false;
-            int vendor = ((Integer) dev.getClass().getMethod("getVendorId").invoke(dev)).intValue();
-            if (vendor != 0x2717) return false;
-            int product = ((Integer) dev.getClass().getMethod("getProductId").invoke(dev)).intValue();
-            return product == 0x5083 || product == 0x50b2 || product == 0x50b7;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
 }

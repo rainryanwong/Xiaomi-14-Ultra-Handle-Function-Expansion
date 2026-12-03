@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.compose")
 }
 
-val handleFixVersionName = "13.0.0"
-val handleFixVersionCode = 1359
+val handleFixVersionName = "13.0.5"
+val handleFixVersionCode = 1364
 
 android {
     namespace = "com.handlefix.all"

@@ -581,7 +581,8 @@ public final class PhoenixClassicStyleHooks {
     }
 
     static void hookCamera68OverlayRotation(ClassLoader loader) {
-        XposedHelpers.findAndHookMethod("com.android.camera.Camera", loader, "Rs",
+        boolean camera2230 = CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE);
+        XposedHelpers.findAndHookMethod("com.android.camera.Camera", loader, camera2230 ? "Ht" : "Rs",
                 new XC_MethodHook() {
                     @Override protected void afterHookedMethod(MethodHookParam param) {
                         Activity activity = sCameraActivity.get();
@@ -760,7 +761,8 @@ public final class PhoenixClassicStyleHooks {
     private static int getCameraUiOrientation(Activity activity) {
         if (CameraBuilds.isCamera68Port(HandleFixModule.CAMERA_VERSION_CODE)) {
             // Camera.Rs passes this sensor-plus-display angle to the native rotation dispatcher.
-            int orientation = XposedHelpers.getIntField(activity, "j0");
+            String field = CameraBuilds.isCamera68_2230(HandleFixModule.CAMERA_VERSION_CODE) ? "h0" : "j0";
+            int orientation = XposedHelpers.getIntField(activity, field);
             return orientation >= 0 && orientation < 360 && orientation % 90 == 0
                     ? orientation : 0;
         }

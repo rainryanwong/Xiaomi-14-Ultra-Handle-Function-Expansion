@@ -193,6 +193,14 @@ public final class EnvHooks {
         }
     }
     public static void hookModeCache(ClassLoader classLoader) {
+        if (CameraBuilds.isCamera68Port(HandleFixModule.CAMERA_VERSION_CODE)) {
+            // 1770 uses separate input hooks to read the active module. Keep only the
+            // existing PixelModule override here, without trying older cache targets.
+            hookPixelModeCache(classLoader);
+            log("mode-cache: " + HandleFixModule.CAMERA_VERSION_CODE + " registered only PixelModule.getModuleIndex");
+            return;
+        }
+
         try {
             XposedHelpers.findAndHookMethod("com.android.camera.module.BaseModule", classLoader, "getModuleIndex", new Object[]{new XC_MethodHook() {
                 protected void beforeHookedMethod(XC_MethodHook.MethodHookParam methodHookParam) throws Throwable {
@@ -228,15 +236,7 @@ public final class EnvHooks {
         } catch (Throwable th) {
             log("mode-cache: com.android.camera.module.r.getModuleIndex hook failed: " + th);
         }
-            XposedHelpers.findAndHookMethod("com.android.camera.features.mode.pixel.PixelModule", classLoader, "getModuleIndex", new Object[]{new XC_MethodHook() {
-                protected void afterHookedMethod(XC_MethodHook.MethodHookParam methodHookParam) throws Throwable {
-                    int iIntValue = ((Integer) methodHookParam.getResult()).intValue();
-                    if (iIntValue <= 0 || iIntValue == HandleFixModule.CURRENT_MODE) {
-                        return;
-                    }
-                    HandleFixModule.CURRENT_MODE = iIntValue;
-                }
-            }});
+            hookPixelModeCache(classLoader);
         } catch (Throwable th2) {
             log("mode-cache: PixelModule.getModuleIndex hook failed: " + th2);
         }
@@ -258,5 +258,17 @@ public final class EnvHooks {
             log("mode-cache: K3.u1.N hook failed: " + th3);
         }
         log("mode-cache installed");
+    }
+
+    private static void hookPixelModeCache(ClassLoader classLoader) {
+        XposedHelpers.findAndHookMethod("com.android.camera.features.mode.pixel.PixelModule", classLoader, "getModuleIndex", new Object[]{new XC_MethodHook() {
+            protected void afterHookedMethod(XC_MethodHook.MethodHookParam methodHookParam) throws Throwable {
+                int iIntValue = ((Integer) methodHookParam.getResult()).intValue();
+                if (iIntValue <= 0 || iIntValue == HandleFixModule.CURRENT_MODE) {
+                    return;
+                }
+                HandleFixModule.CURRENT_MODE = iIntValue;
+            }
+        }});
     }
 }

@@ -5,7 +5,7 @@
 **快门键长按高速连拍**，
 并同时适配 **Prometheus Cam 移植相机** 与 **官方相机（HyperOS 3 / HyperOS 4）**。
 
-- 当前版本为 **v13.0.0**。
+- 当前版本为 **v13.0.5**。
 - [GitHub Releases](https://github.com/rainryanwong/Xiaomi-14-Ultra-Handle-Function-Expansion/releases) 提供正式 APK 和版本源码。
 
 ---
@@ -19,7 +19,7 @@
 | Phoenix 移植相机 | Phoenix-0.3.0 及同一 OS4 版本组（基于 HyperOS 4.0 6.6.000510.0） | 选择「Prometheus Cam」方案；传奇街拍 229 自动继承普通街拍 225 的手柄配置；按键列表按已验证过滤表开放「徕卡一瞬」；作者 LSP 风格切换按运行时 Store API 判断 |
 | 官方相机（HyperOS 3） | 6.4.000370.0 / 6.4.000530.0 | promFix=关 走 OemHooks |
 | 官方相机（HyperOS 4） | 6.6.000510.0 | promFix=关 走 OemHooks（按已验证 descriptor 与能力门适配） |
-| 6.8相机移植（小米18Pro系列相机，HyperOS 4.0） | 6.8.001770.0 | 选择「6.8相机移植」映射。基础手柄功能由相机移植模块提供，徕卡经典多 LUT 复用 CameraCompat。三种街拍的取景修复已在 CameraCompat 0.2.86 上验证。 |
+| 6.8相机移植（小米18Pro系列相机，HyperOS 4.0） | 6.8.001770.0 / 6.8.002230.0 | 选择「6.8相机移植」映射。基础手柄功能由相机移植模块提供，徕卡经典多 LUT 复用 CameraCompat。1770 的三种街拍取景修复已在 CameraCompat 0.2.86 上验证。 |
 
 首页「适配版本」弹窗有同步说明；其他版本可自测。
 

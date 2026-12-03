@@ -229,6 +229,12 @@ public final class DualStyleCaptureHooks {
             if (event.getRepeatCount() == 0) {
                 begin(param.thisObject, classLoader, mode, event);
             } else {
+                CaptureState natural = naturalGesture(event);
+                if (natural != null) {
+                    startNaturalPair(param.thisObject, classLoader, natural, event);
+                    param.setResult(Boolean.TRUE);
+                    return;
+                }
                 qualifyIfLong(param.thisObject, classLoader, event);
             }
         }
@@ -254,6 +260,31 @@ public final class DualStyleCaptureHooks {
             KeyEvent event = event(param.args);
             if (!isShutter(event) || !sReady
                     || event.getAction() != KeyEvent.ACTION_UP) {
+                return;
+            }
+            CaptureState natural = naturalGesture(event);
+            if (natural != null) {
+                natural.keyReleased = true;
+                if (natural.phase == Phase.WAITING_RELEASE) {
+                    removeState(param.thisObject, natural);
+                } else if (natural.phase == Phase.DEFERRED_NATURAL) {
+                    if (!event.isCanceled() && duration(event) < ModeConfig.getShutterLongPressMs()) {
+                        // Repeat the original DOWN dispatch exactly once, then let this real UP run.
+                        removeState(param.thisObject, natural);
+                        if (natural.deferredPress != null) {
+                            try {
+                                XposedBridge.invokeOriginalMethod(natural.deferredPress,
+                                        param.thisObject, natural.deferredArgs);
+                            } catch (Throwable error) {
+                                HandleFixModule.log("dual-style: deferred shutter failed", error);
+                            }
+                        }
+                        return;
+                    }
+                    if (event.isCanceled()) removeState(param.thisObject, natural);
+                    else startNaturalPair(param.thisObject, classLoader, natural, event);
+                }
+                param.setResult(Boolean.TRUE);
                 return;
             }
             CaptureState state = stateFor(param.thisObject, event);
@@ -366,6 +397,12 @@ public final class DualStyleCaptureHooks {
                     }
                     HandleFixModule.debug("dual-style: native triggerMode="
                             + state.triggerMode + " mode=" + state.mode);
+                    if (state.phase == Phase.DEFERRED_NATURAL && event != null) {
+                        state.deferredPress = (Method) param.method;
+                        state.deferredArgs = param.args.clone();
+                        state.deferredArgs[2] = new KeyEvent(event);
+                        param.setResult(null);
+                    }
                 }
                 return;
             }
@@ -512,6 +549,8 @@ public final class DualStyleCaptureHooks {
             if (second) {
                 finishAfterSecond(param.thisObject, classLoader, state,
                         "startNormalCapture returned false");
+            } else if (state.initialState == LeicaStateAdapter.State.NATURAL) {
+                finishAfterSecond(param.thisObject, classLoader, state, "first capture rejected");
             } else {
                 removeState(param.thisObject, state);
                 HandleFixModule.log("dual-style: first capture rejected; keep native behavior");
@@ -551,6 +590,8 @@ public final class DualStyleCaptureHooks {
                 if (second) {
                     finishAfterSecond(param.thisObject, classLoader, state,
                             "second capture failed");
+                } else if (state.initialState == LeicaStateAdapter.State.NATURAL) {
+                    finishAfterSecond(param.thisObject, classLoader, state, "first capture failed");
                 } else {
                     removeState(param.thisObject, state);
                 }
@@ -584,7 +625,8 @@ public final class DualStyleCaptureHooks {
                 // CV 切换可能重建 Camera2Module。把新的、同模式的首帧来源绑定到
                 // 当前唯一事务，后续第二拍必须使用新实例的原生快门动作入口。
                 CaptureState active = activeState();
-                if (active != null && active.phase == Phase.WAITING_SECOND_PREVIEW
+                if (active != null && (active.phase == Phase.WAITING_SECOND_PREVIEW
+                        || active.phase == Phase.WAITING_CLASSIC_PREVIEW)
                         && currentMode(param.thisObject, classLoader) == active.mode) {
                     bindModule(param.thisObject, active);
                     state = active;
@@ -596,6 +638,18 @@ public final class DualStyleCaptureHooks {
                 return;
             }
             final CaptureState readyState = state;
+            if (readyState.phase == Phase.WAITING_CLASSIC_PREVIEW) {
+                readyState.phase = Phase.WAITING_FIRST;
+                final Object module = param.thisObject;
+                MAIN_HANDLER.post(() -> {
+                    if (!isCurrent(module, readyState) || readyState.phase != Phase.WAITING_FIRST) return;
+                    if (LeicaStateAdapter.read(classLoader, readyState.mode) != LeicaStateAdapter.State.CLASSIC
+                            || !invokeNativeShutterClick(module, readyState.triggerMode)) {
+                        finishAfterSecond(module, classLoader, readyState, "classic shutter rejected");
+                    }
+                });
+                return;
+            }
             synchronized (readyState) {
                 if (readyState.phase != Phase.WAITING_SECOND_PREVIEW
                         || !readyState.awaitingSecondPreview || readyState.secondRequested) {
@@ -617,6 +671,8 @@ public final class DualStyleCaptureHooks {
     }
 
     private enum Phase {
+        DEFERRED_NATURAL,
+        WAITING_CLASSIC_PREVIEW,
         WAITING_FIRST,
         CAPTURING_FIRST,
         SWITCHING,
@@ -632,6 +688,8 @@ public final class DualStyleCaptureHooks {
         final int deviceId;
         final long downTime;
         final LeicaStateAdapter.State initialState;
+        Method deferredPress;
+        Object[] deferredArgs;
         Phase phase = Phase.WAITING_FIRST;
         int triggerMode = -1;
         boolean firstStarted;
@@ -653,6 +711,7 @@ public final class DualStyleCaptureHooks {
             this.deviceId = event.getDeviceId();
             this.downTime = event.getDownTime();
             this.initialState = initialState;
+            if (initialState == LeicaStateAdapter.State.NATURAL) phase = Phase.DEFERRED_NATURAL;
         }
 
         boolean matches(KeyEvent event) {
@@ -695,6 +754,29 @@ public final class DualStyleCaptureHooks {
         }, CAPTURE_TIMEOUT_MS);
         HandleFixModule.log("dual-style: armed mode=" + mode + " initial=" + initial
                 + " downTime=" + event.getDownTime());
+    }
+
+    private static CaptureState naturalGesture(KeyEvent event) {
+        CaptureState state = activeState();
+        return state != null && state.initialState == LeicaStateAdapter.State.NATURAL
+                && state.matches(event) ? state : null;
+    }
+
+    private static void startNaturalPair(Object module, ClassLoader loader, CaptureState state,
+            KeyEvent event) {
+        if (state.phase != Phase.DEFERRED_NATURAL || duration(event) < ModeConfig.getShutterLongPressMs()) return;
+        if (state.triggerMode <= 0 || state.deferredPress == null) {
+            removeState(module, state);
+            return;
+        }
+        state.longQualified = true;
+        state.nativeReleaseCompleted = true; // native performKeyClicked was deferred
+        state.deferredArgs = null;
+        state.phase = Phase.WAITING_CLASSIC_PREVIEW;
+        state.cvChangedByTransaction = true;
+        if (!LeicaStateAdapter.applyCamera68CvType(loader, state.mode, "1")) {
+            finishAfterSecond(module, loader, state, "natural to classic switch rejected");
+        }
     }
 
     /**
@@ -784,9 +866,10 @@ public final class DualStyleCaptureHooks {
                     "native trigger mode missing");
             return;
         }
-        LeicaStateAdapter.State target = opposite(state.initialState);
+        LeicaStateAdapter.State first = firstStyle(state);
+        LeicaStateAdapter.State target = opposite(first);
         LeicaStateAdapter.State current = LeicaStateAdapter.read(classLoader, state.mode);
-        if (current != state.initialState) {
+        if (current != first) {
             finishWithoutCapture(module, classLoader, state,
                     "CV changed before second capture");
             return;
@@ -794,7 +877,7 @@ public final class DualStyleCaptureHooks {
         boolean toggled = toggleCvType(classLoader, state.mode);
         LeicaStateAdapter.State after = LeicaStateAdapter.read(classLoader, state.mode);
         synchronized (state) {
-            state.cvChangedByTransaction = after == target;
+            state.cvChangedByTransaction |= after == target;
         }
         if (!toggled) {
             finishWithoutCapture(module, classLoader, state, "CV switch rejected");
@@ -819,7 +902,7 @@ public final class DualStyleCaptureHooks {
         if (!isCurrent(module, state)) {
             return;
         }
-        LeicaStateAdapter.State target = opposite(state.initialState);
+        LeicaStateAdapter.State target = opposite(firstStyle(state));
         synchronized (state) {
             if (state.phase != Phase.WAITING_SECOND_PREVIEW || state.secondRequested
                     || state.secondStarted) {
@@ -894,14 +977,17 @@ public final class DualStyleCaptureHooks {
             // 一次没有读回依据的 toggle。
             HandleFixModule.log("dual-style: restore skipped; current CV unknown");
         } else if (current != state.initialState) {
-            boolean toggled = toggleCvType(classLoader, state.mode);
+            boolean toggled = state.initialState == LeicaStateAdapter.State.NATURAL
+                    ? LeicaStateAdapter.applyCamera68CvType(classLoader, state.mode, "2")
+                    : toggleCvType(classLoader, state.mode);
             LeicaStateAdapter.State restored = LeicaStateAdapter.read(classLoader, state.mode);
             if (!toggled || restored != state.initialState) {
                 HandleFixModule.log("dual-style: restore readback failed expected="
                         + state.initialState + " actual=" + restored);
             }
         }
-        if (!forceFinish && shouldWaitForStreetPhysicalRelease(state)) {
+        if (!forceFinish && (shouldWaitForStreetPhysicalRelease(state)
+                || (state.initialState == LeicaStateAdapter.State.NATURAL && !state.keyReleased))) {
             synchronized (state) {
                 state.phase = Phase.WAITING_RELEASE;
             }
@@ -1131,6 +1217,11 @@ public final class DualStyleCaptureHooks {
         } catch (Throwable ignored) {
             return HandleFixModule.CURRENT_MODE;
         }
+    }
+
+    private static LeicaStateAdapter.State firstStyle(CaptureState state) {
+        return state.initialState == LeicaStateAdapter.State.NATURAL
+                ? LeicaStateAdapter.State.CLASSIC : state.initialState;
     }
 
     private static LeicaStateAdapter.State opposite(LeicaStateAdapter.State state) {
