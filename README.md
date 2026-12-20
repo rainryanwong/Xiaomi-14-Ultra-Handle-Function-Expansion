@@ -1,5 +1,7 @@
 # 摄影手柄功能拓展（HandleFix）
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 为 **Xiaomi 14 Ultra 专业摄影手柄** 提供功能拓展的 **LSPosed 模块**（包名 `com.handlefix.all`）。
 可按相机模式自定义 **录像键 / 快门键 / 自定义拨轮 / 变焦拨杆** 的功能，支持 **录像键长按预览照片** 与
 **快门键长按高速连拍**，
@@ -128,3 +130,7 @@ app/src/main/java/com/handlefix/
 - **版本源码**自 13.0.0 起在 Releases 单独提供。模块里的「本模块项目地址」打开仓库主页。
 - **修复原则**：按根因做最小改动，不要补丁叠叠乐；新代码补注释（写清目的与原理）；
 - **相机类名**：以 OemHooks 顶部映射表 + dex 反查为准，勿照抄 jadx 显示名（大小写冲突会改名）。
+
+## 八、许可协议
+
+本项目原创代码与文档采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 协议发布（基于 [the-shop/mitnc](https://github.com/the-shop/mitnc)）；所依赖或引用的第三方组件仍保留其原有版权与许可。
